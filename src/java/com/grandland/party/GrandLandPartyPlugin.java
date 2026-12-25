@@ -82,6 +82,19 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
         this.inviteExpireMs = Math.max(15L, getConfig().getLong("invite-expire-seconds", 60L)) * 1000L;
     }
 
+    // -------------------- Public Cross-Plugin API --------------------
+
+    public UUID getPartyLeader(UUID playerUuid) {
+        Party p = playerParty.get(playerUuid);
+        return p != null ? p.leader : null;
+    }
+
+    public Set<UUID> getPartyMemberIds(UUID playerUuid) {
+        Party p = playerParty.get(playerUuid);
+        if (p == null) return Collections.emptySet();
+        return new LinkedHashSet<>(p.members);
+    }
+
     // -------------------- Events --------------------
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

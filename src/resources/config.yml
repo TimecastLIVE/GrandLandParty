@@ -1,0 +1,3 @@
+# GrandLandParty Configuration
+max-party-size: 8
+invite-expire-seconds: 60

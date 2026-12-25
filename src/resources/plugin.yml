@@ -1,0 +1,21 @@
+name: GrandLandParty
+version: 1.0.0
+main: com.grandland.party.GrandLandPartyPlugin
+api-version: '1.21'
+description: Lightweight party system with private chat, friendly-fire protection, live direction HUD, coordinates, and fee-safe /tpahere summon
+author: GrandLand
+commands:
+  party:
+    description: Create and manage a party with friends
+    usage: /party <invite|accept|coords|hud|chat|ff|summon|list|leave>
+    aliases: [p]
+  pc:
+    description: Send a message to your party or toggle party chat mode
+    usage: /pc [message]
+permissions:
+  grandlandparty.use:
+    description: Use /party and /pc commands
+    default: true
+  grandlandparty.admin:
+    description: Reload GrandLandParty configuration
+    default: op

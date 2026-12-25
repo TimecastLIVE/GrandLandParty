@@ -1,5 +1,5 @@
 name: GrandLandParty
-version: 1.0.0
+version: 1.0.1
 main: com.grandland.party.GrandLandPartyPlugin
 api-version: '1.21'
 description: Lightweight party system with private chat, friendly-fire protection, live direction HUD, coordinates, and fee-safe /tpahere summon

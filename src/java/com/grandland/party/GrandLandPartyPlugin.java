@@ -189,9 +189,8 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
                 if (shown >= 4) break;
             }
 
-            String line = shown == 0
-                ? color("&8[&bParty HUD&8] &7No other party members online")
-                : color("&bParty: ") + sb;
+            if (shown == 0) continue;
+            String line = color("&bParty: ") + sb;
             viewer.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(line));
         }
     }

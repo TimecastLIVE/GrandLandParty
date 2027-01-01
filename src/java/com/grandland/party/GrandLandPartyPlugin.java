@@ -356,6 +356,10 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
         pendingInvites.put(target.getUniqueId(), new Invite(party, player.getName(), System.currentTimeMillis() + inviteExpireMs));
         player.sendMessage(color("&8[&bParty&8] &aInvited &e" + target.getName() + " &ato your party!"));
 
+        if (target.getName().startsWith(".")) {
+            target.sendMessage(color("&8[&bParty&8] &e" + player.getName() + " &ainvited you to their party! &7Type &a/party accept &7or &c/party decline&7."));
+            return;
+        }
         TextComponent msg = new TextComponent(color("&8[&bParty&8] &e" + player.getName() + " &ainvited you to their party! "));
         TextComponent accept = new TextComponent(color("&a&l[Accept]"));
         accept.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/party accept"));

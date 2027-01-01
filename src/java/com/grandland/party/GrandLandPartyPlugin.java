@@ -19,6 +19,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.projectiles.ProjectileSource;
@@ -46,6 +47,7 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
     private final Map<UUID, Invite> pendingInvites = new ConcurrentHashMap<>(); // invitee -> invite
     private final Set<UUID> partyChatToggle = ConcurrentHashMap.newKeySet();
     private final Set<UUID> hudEnabled = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> lastPvpCombatMs = new ConcurrentHashMap<>();
 
     @Override
     public void onEnable() {
@@ -74,6 +76,7 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
         pendingInvites.clear();
         partyChatToggle.clear();
         hudEnabled.clear();
+        lastPvpCombatMs.clear();
     }
 
     private void loadSettings() {
@@ -107,7 +110,11 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
         Party p2 = playerParty.get(attacker.getUniqueId());
         if (p1 != null && p1 == p2 && !p1.friendlyFire) {
             event.setCancelled(true);
+            return;
         }
+        long now = System.currentTimeMillis();
+        lastPvpCombatMs.put(victim.getUniqueId(), now);
+        lastPvpCombatMs.put(attacker.getUniqueId(), now);
     }
 
     private static Player resolveAttacker(Entity damager) {
@@ -141,6 +148,7 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
         pendingInvites.remove(uuid);
         partyChatToggle.remove(uuid);
         hudEnabled.remove(uuid);
+        lastPvpCombatMs.remove(uuid);
 
         Party party = playerParty.get(uuid);
         if (party != null) {
@@ -575,10 +583,36 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
         broadcastParty(party, "&8[&bParty&8] &7Friendly Fire is now " + (party.friendlyFire ? "&cON" : "&aOFF (Protected)") + "&7.");
     }
 
+    private static boolean isSummonRestrictedWorld(String worldName) {
+        if (worldName == null) return false;
+        String low = worldName.toLowerCase(Locale.ROOT);
+        return low.startsWith("mining_world") || low.startsWith("resource_world");
+    }
+
+    private static void dispatchTpaHereWithFee(Player leader, Player target) {
+        String raw = "/tpahere " + target.getName();
+        PlayerCommandPreprocessEvent pre = new PlayerCommandPreprocessEvent(leader, raw);
+        Bukkit.getPluginManager().callEvent(pre);
+        if (pre.isCancelled()) return;
+        String msg = pre.getMessage();
+        if (msg == null || msg.isBlank()) return;
+        leader.performCommand(msg.startsWith("/") ? msg.substring(1) : msg);
+    }
+
     private void handleSummon(Player player, String[] args) {
         Party party = playerParty.get(player.getUniqueId());
         if (party == null || !party.leader.equals(player.getUniqueId())) {
             player.sendMessage(color("&8[&bParty&8] &cOnly the party leader can use &e/party summon&c."));
+            return;
+        }
+        if (isSummonRestrictedWorld(player.getWorld().getName())) {
+            player.sendMessage(color("&8[&bParty&8] &cYou cannot use &e/party summon &cinside Extraction Raids or State Quarry worlds!"));
+            return;
+        }
+        long sincePvp = System.currentTimeMillis() - lastPvpCombatMs.getOrDefault(player.getUniqueId(), 0L);
+        if (sincePvp < 60_000L) {
+            long leftSec = Math.max(1L, (60_000L - sincePvp + 999L) / 1000L);
+            player.sendMessage(color("&8[&bParty&8] &cYou cannot use &e/party summon &cduring PvP combat! Wait &e" + leftSec + "s&c."));
             return;
         }
 
@@ -589,22 +623,37 @@ public final class GrandLandPartyPlugin extends JavaPlugin implements Listener, 
                 player.sendMessage(color("&8[&bParty&8] &cThat party member is not online."));
                 return;
             }
-            // Delegates directly to /tpahere so normal RankHomeCost rank fees & confirmation apply!
-            player.performCommand("tpahere " + target.getName());
+            if (isSummonRestrictedWorld(target.getWorld().getName())) {
+                player.sendMessage(color("&8[&bParty&8] &c" + target.getName() + " is inside an Extraction Raid or Quarry shift and cannot be summoned!"));
+                return;
+            }
+            // Fires preprocess event so RankHomeCost records and charges normal /tpahere rank fees!
+            dispatchTpaHereWithFee(player, target);
             return;
         }
 
         int sent = 0;
+        int skippedRestricted = 0;
         for (UUID m : party.members) {
             if (m.equals(player.getUniqueId())) continue;
             Player mate = Bukkit.getPlayer(m);
             if (mate != null && mate.isOnline()) {
-                player.performCommand("tpahere " + mate.getName());
+                if (isSummonRestrictedWorld(mate.getWorld().getName())) {
+                    skippedRestricted++;
+                    continue;
+                }
+                dispatchTpaHereWithFee(player, mate);
                 sent++;
             }
         }
         if (sent == 0) {
-            player.sendMessage(color("&8[&bParty&8] &7No other party members are online to summon."));
+            if (skippedRestricted > 0) {
+                player.sendMessage(color("&8[&bParty&8] &eSkipped " + skippedRestricted + " member(s) currently inside Extraction or Quarry."));
+            } else {
+                player.sendMessage(color("&8[&bParty&8] &7No other party members are online to summon."));
+            }
+        } else if (skippedRestricted > 0) {
+            player.sendMessage(color("&8[&bParty&8] &7(Skipped " + skippedRestricted + " member(s) currently inside Extraction or Quarry.)"));
         }
     }
 
